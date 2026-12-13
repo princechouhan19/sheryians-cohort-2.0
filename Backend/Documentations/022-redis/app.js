@@ -1,15 +1,17 @@
 const express = require('express');
 const app = express();
+require('dotenv').config();
 const Redis = require('ioredis');
 
-
-/* redis-16318.c212.ap-south-1-1.ec2.redns.redis-cloud.com:16318 */
-
 const redisClient = new Redis({
-    host: "redis-16318.c212.ap-south-1-1.ec2.redns.redis-cloud.com",
-    port: 16318,
-    password: "99oa52kE6PbbRk1aDN34iI41nvwtRaLc"
-})
+    host: process.env.REDIS_HOST,
+    port: Number(process.env.REDIS_PORT),
+    password: process.env.REDIS_PASSWORD,
+});
+
+redisClient.on('error', (error) => {
+    console.error('Redis connection error:', error);
+});
 
 redisClient.on('connect', () => {
     console.log('Redis Connected')
@@ -19,7 +21,7 @@ redisClient.on('connect', () => {
 function getData() {
     console.time('getData')
     let sum = 0
-    for (let i = 0; i < 1000000000 * 5; i++) {
+    for (let i = 0; i < 100000; i++) {
         sum += i
     }
     console.timeEnd('getData')
@@ -32,6 +34,7 @@ app.get('/', (req, res) => {
 })
 
 app.get('/api/data', async (req, res, next) => {
+    try {
     const cachedData = await redisClient.get("chacha")
 
     if (cachedData) {
@@ -41,6 +44,9 @@ app.get('/api/data', async (req, res, next) => {
     const data = getData()
     await redisClient.set("chacha", data, "EX", 30)
     res.send(`Data: ${data}`)
+    } catch (error) {
+        next(error)
+    }
 })
 
 

@@ -6,7 +6,7 @@ This guide will walk you through the steps to set up Cloudinary in a Node.js Exp
 
 Before you begin, ensure you have the following installed:
 
-- [Node.js](https://nodejs.org/) (version 12 or later)
+- [Node.js](https://nodejs.org/)
 - [npm](https://www.npmjs.com/)
 - An [Express](https://expressjs.com/) project (you can set one up by following the [Express documentation](https://expressjs.com/en/starter/installing.html))
 - A [Cloudinary](https://cloudinary.com/) account
@@ -27,9 +27,9 @@ npm install express dotenv cloudinary multer
 ## 2. Set Up Cloudinary Account
 
 1. Go to [Cloudinary](https://cloudinary.com/), sign up, and log in.
-2. Navigate to your **Programmable media(Top left icon ) >> Getting started**.
-3. Click on the **View API KEYS**.
-4. Copy the `Cloud name`, `API Key`, and `API Secret`.
+2. Open the Cloudinary Console and copy the `Cloud name`, `API Key`, and `API Secret` from your product environment's API credentials.
+
+Keep the API secret on the server. Do not put it in frontend code or commit it to your repository.
 
 ## 3. Configure Environment Variables
 
@@ -67,33 +67,37 @@ In your `routes` directory, create a file called `upload.js` and add the followi
 ```javascript
 const express = require('express');
 const multer = require('multer');
+const { Readable } = require('stream');
 const cloudinary = require('../config/cloudinaryConfig');
 const router = express.Router();
 
-const storage = multer.memoryStorage();
-
-const upload = multer({ storage });
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
+});
 
 router.post('/upload', upload.single('image'), async (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ error: 'Please select an image to upload' });
+    }
+
     try {
-        const streamUpload = (req) => {
+        const streamUpload = (file) => {
             return new Promise((resolve, reject) => {
                 const stream = cloudinary.uploader.upload_stream((error, result) => {
-                    if (result) {
-                        resolve(result);
-                    } else {
-                        reject(error);
-                    }
+                    if (error) return reject(error);
+                    resolve(result);
                 });
-                streamifier.createReadStream(req.file.buffer).pipe(stream);
+                Readable.from([file.buffer]).pipe(stream);
             });
         };
-        const result = await streamUpload(req);
+        const result = await streamUpload(req.file);
         res.json({
             message: 'Image uploaded successfully',
             url: result.secure_url,
         });
     } catch (error) {
+        console.error('Cloudinary upload error:', error);
         res.status(500).json({ error: 'Failed to upload image' });
     }
 });

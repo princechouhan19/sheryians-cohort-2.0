@@ -1,6 +1,6 @@
 # Nodemailer
 
-This guide provides step-by-step instructions for setting up and using Nodemailer in a Node.js application with OAuth2 authentication using `ClientID` and `ClientSecret`, along with generating a refresh token using the OAuth 2.0 Playground.
+This guide provides step-by-step instructions for sending email with Nodemailer and Gmail using OAuth 2.0 credentials and a refresh token.
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ This guide provides step-by-step instructions for setting up and using Nodemaile
    - Go to the **Credentials** section.
    - Click on **Create Credentials** and choose **OAuth 2.0 Client IDs**.
    - Set the application type to **Web application**.
-   - Under **Authorized redirect URIs**, add `http://localhost` and `https://developers.google.com/oauthplayground` (or your application’s URL).
+   - Add `https://developers.google.com/oauthplayground` as an authorized redirect URI for the OAuth 2.0 Playground. The redirect URI must exactly match the one registered on the client.
    - After creating, you'll get your **ClientID** and **ClientSecret**.
 
 ## Generating the Refresh Token Using OAuth 2.0 Playground
@@ -34,7 +34,8 @@ This guide provides step-by-step instructions for setting up and using Nodemaile
    - In the top-right corner, click on the gear icon (settings).
    - Under **OAuth 2.0 endpoints**, select `Use your own OAuth credentials`.
    - Enter your `ClientID` and `ClientSecret` obtained from the Google Cloud Console.
-   - Set the **Access type** to `Offline` to obtain a refresh token.
+   - Enable **Use your own OAuth credentials** and enter the client ID and secret.
+   - Request offline access so Google can issue a refresh token. Store the refresh token securely; Google typically returns it only on the first authorization.
 
 3. **Select Scopes:**
    - In Step 1 on the left panel, select the appropriate scopes for your application. For Gmail, choose:
@@ -43,14 +44,14 @@ This guide provides step-by-step instructions for setting up and using Nodemaile
      ```
 
 4. **Authorize APIs:**
-   - Click on **Authorize APIs**. You’ll be redirected to a Google login page to authorize the application.
+   - Click **Authorize APIs** and grant the requested Gmail scope.
 
 5. **Exchange Authorization Code for Tokens:**
    - After authorizing, you'll be redirected back to the OAuth Playground.
    - Click on **Exchange authorization code for tokens**. This will generate an `access token` and a `refresh token`.
 
 6. **Copy Refresh Token:**
-   - Your `refresh token` will appear under the response for Step 2. Copy it and use it in your `.env` file.
+   - Copy the `refresh_token` from the Step 2 response and store it securely in your `.env` file.
 
 ## Installation
 
@@ -60,16 +61,10 @@ This guide provides step-by-step instructions for setting up and using Nodemaile
    npm init -y
    ```
 
-2. **Install Nodemailer:**
+2. **Install Nodemailer and dotenv:**
 
    ```bash
-   npm install nodemailer
-   ```
-
-3. **Install dotenv (for environment variables):**
-
-   ```bash
-   npm install dotenv
+   npm install nodemailer dotenv
    ```
 
 ## Configuration
@@ -135,7 +130,6 @@ const sendEmail = async (to, subject, text, html) => {
     });
 
     console.log('Message sent: %s', info.messageId);
-    console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
   } catch (error) {
     console.error('Error sending email:', error);
   }

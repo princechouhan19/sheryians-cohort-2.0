@@ -1,129 +1,98 @@
+# Google OAuth with Passport.js
+
+This guide shows how to let a user sign in with Google in an Express application using Passport's Google OAuth 2.0 strategy.
+
 ## Prerequisites
 
-Before we begin, ensure you have the following:
+- [Node.js](https://nodejs.org/)
+- A Google account and a project in the [Google Cloud Console](https://console.cloud.google.com/)
+- An Express application
 
-- **Node.js** installed on your machine.
-- A **Google account** to create OAuth credentials.
-- Basic knowledge of JavaScript and Node.js.
+## 1. Create OAuth Credentials
 
-## Step 1: Set Up Google OAuth Credentials
+1. In Google Cloud Console, open **Google Auth Platform** and configure the app details and audience.
+2. If the app is in testing mode, add the accounts that will test it.
+3. Open **Clients**, create an OAuth client, and choose **Web application**.
+4. Add this exact authorized redirect URI: `http://localhost:3000/auth/google/callback`.
+5. Save the client ID and client secret. For deployment, register the HTTPS callback URI used by your production server too.
 
-To authenticate users via Google, you'll need to set up OAuth 2.0 credentials in the Google Cloud Console.
+The callback URI in your app must exactly match the URI registered in Google Cloud Console, including scheme, path, and trailing slash.
 
-1. **Access the Google Cloud Console**:
-   - Navigate to the [Google Cloud Console](https://console.cloud.google.com/).
-   - Sign in with your Google account.
+## 2. Install Packages
 
-2. **Create a New Project**:
-   - Click on the project dropdown at the top of the page.
-   - Select "New Project."
-   - Provide a name for your project and click "Create."
-
-3. **Enable the OAuth Consent Screen**:
-   - In the navigation menu, go to **APIs & Services** > **OAuth consent screen**.
-   - Choose "External" for user type and click "Create."
-   - Fill in the required details:
-     - **App name**: Your application's name.
-     - **User support email**: Your email address.
-     - **Developer contact information**: Your email address.
-   - Click "Save and Continue."
-
-4. **Create OAuth 2.0 Credentials**:
-   - Navigate to **APIs & Services** > **Credentials**.
-   - Click on **Create Credentials** and select **OAuth client ID**.
-   - Choose "Web application" as the application type.
-   - Set the **Authorized redirect URIs** to:
-     ```
-     http://localhost:3000/auth/google/callback
-     ```
-   - Click "Create."
-   - Note down the **Client ID** and **Client Secret** displayed.
-
-## Step 2: Initialize the Node.js Project
-
-1. **Create a New Directory for Your Project**:
-   - Open your terminal or command prompt.
-   - Run the following commands:
-     ```bash
-     mkdir google-auth-jwt
-     cd google-auth-jwt
-     ```
-
-2. **Initialize the Project**:
-   - Initialize a new Node.js project by running:
-     ```bash
-     npm init -y
-     ```
-   - This will create a `package.json` file with default settings.
-
-3. **Install Required Dependencies**:
-   - Install the necessary packages:
-     ```bash
-     npm install express passport passport-google-oauth20 jsonwebtoken dotenv
-     ```
-     - **express**: Web framework for Node.js.
-     - **passport**: Authentication middleware.
-     - **passport-google-oauth20**: Google OAuth 2.0 strategy for Passport.
-     - **jsonwebtoken**: Library to work with JSON Web Tokens.
-     - **dotenv**: Loads environment variables from a `.env` file.
-
-## Step 3: Configure Environment Variables
-
-1. **Create a `.env` File**:
-   - In the root of your project directory, create a file named `.env`.
-   - Add the following lines, replacing placeholders with your actual Google OAuth credentials and a secret key for JWT:
-     ```env
-     GOOGLE_CLIENT_ID=your-google-client-id
-     GOOGLE_CLIENT_SECRET=your-google-client-secret
-     JWT_SECRET=your-jwt-secret
-     ```
-     - **GOOGLE_CLIENT_ID**: Your Google OAuth Client ID.
-     - **GOOGLE_CLIENT_SECRET**: Your Google OAuth Client Secret.
-     - **JWT_SECRET**: A secret key for signing JWTs.
-
-## Step 4: Set Up the Express Application
-
-1. **Create the `app.js` File**:
-   - In your project directory, create a file named `app.js`.
-
-2. **Import Required Modules and Configure Middleware**:
-   - Open `app.js` and add the following code:
-     ```javascript
-     require('dotenv').config();
-     const express = require('express');
-     const passport = require('passport');
-     const jwt = require('jsonwebtoken');
-     const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
-
-     const app = express();
-
-     app.use(passport.initialize());
-
-     // Configure Passport to use Google OAuth 2.0 strategy
-     passport.use(new GoogleStrategy({
-       clientID: process.env.GOOGLE_CLIENT_ID,
-       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-       callbackURL: '/auth/google/callback',
-     }, (accessToken, refreshToken, profile, done) => {
-       // Here, you would typically find or create a user in your database
-       // For this example, we'll just return the profile
-       return done(null, profile);
-     }));
-
-     // Route to initiate Google OAuth flow
-     app.get('/auth/google',
-       passport.authenticate('google', { scope: ['profile', 'email'] })
-     );
-
-     // Callback route that Google will redirect to after authentication
-     app.get('/auth/google/callback',
-       passport.authenticate('google', { session: false }),
-       (req, res) => {
-         // Generate a JWT for the authenticated user
-         const token = jwt.sign({ id: req.user.id, displayName: req.user.displayName }, process.env.JWT_SECRET, { expiresIn: '1h' });
-         // Send the token to the client
-         res.json({ token });
-       }
-     );
-
+```bash
+npm install express express-session passport passport-google-oauth20 dotenv
 ```
+
+## 3. Set Environment Variables
+
+Create a `.env` file in the project root:
+
+```env
+GOOGLE_CLIENT_ID=your-client-id
+GOOGLE_CLIENT_SECRET=your-client-secret
+SESSION_SECRET=use-a-long-random-secret
+```
+
+Keep the client secret and session secret on the server, and make sure `.env` is in `.gitignore`.
+
+## 4. Configure Passport and Express
+
+Create `app.js`:
+
+```javascript
+require('dotenv').config();
+const express = require('express');
+const session = require('express-session');
+const passport = require('passport');
+const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
+
+const app = express();
+
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+}));
+app.use(passport.initialize());
+app.use(passport.session());
+
+passport.use(new GoogleStrategy({
+  clientID: process.env.GOOGLE_CLIENT_ID,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  callbackURL: 'http://localhost:3000/auth/google/callback',
+}, (accessToken, refreshToken, profile, done) => {
+  // In a real application, find or create the user in your database here.
+  done(null, profile);
+}));
+
+passport.serializeUser((user, done) => done(null, user));
+passport.deserializeUser((user, done) => done(null, user));
+
+app.get('/', (req, res) => {
+  res.send(req.user ? `Signed in as ${req.user.displayName}` : '<a href="/auth/google">Sign in with Google</a>');
+});
+
+app.get('/auth/google', passport.authenticate('google', {
+  scope: ['profile', 'email'],
+}));
+
+app.get('/auth/google/callback',
+  passport.authenticate('google', { failureRedirect: '/' }),
+  (req, res) => res.redirect('/'),
+);
+
+app.listen(3000, () => console.log('Server running at http://localhost:3000'));
+```
+
+This example stores the profile in the session for demonstration. For an application, store a user ID in the session, use a persistent session store, and configure secure cookies and HTTPS in production.
+
+## 5. Run the Application
+
+```bash
+node app.js
+```
+
+Open `http://localhost:3000` and select **Sign in with Google**.
+
+For current credential setup and redirect URI requirements, refer to [Google's OAuth web server guide](https://developers.google.com/identity/protocols/oauth2/web-server) and [Passport Google OAuth 2.0](https://www.passportjs.org/packages/passport-google-oauth20/).
